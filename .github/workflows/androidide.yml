@@ -1,0 +1,73 @@
+name: AndroidIDE Build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: "Jenis build"
+        required: true
+        default: debug
+        type: choice
+        options:
+          - debug
+          - release
+          - both
+          - aab
+          - console
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        if: ${{ hashFiles('**/build.gradle.kts') != '' }}
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        if: ${{ hashFiles('**/build.gradle.kts') != '' }}
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Run Gradle build
+        if: ${{ hashFiles('**/build.gradle.kts') != '' }}
+        run: |
+          case "${{ inputs.build_type }}" in
+            debug)   TASKS="assembleDebug" ;;
+            release) TASKS="assembleRelease" ;;
+            both)    TASKS="assembleDebug assembleRelease" ;;
+            aab)     TASKS="bundleDebug bundleRelease" ;;
+            console) TASKS="assembleDebug" ;;
+          esac
+          gradle $TASKS --no-daemon --stacktrace
+
+      - name: Upload Android artifacts
+        if: ${{ hashFiles('**/build.gradle.kts') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-${{ inputs.build_type }}
+          path: |
+            **/build/outputs/apk/**/*.apk
+            **/build/outputs/bundle/**/*.aab
+            **/build/outputs/aar/*.aar
+          if-no-files-found: warn
+
+      - name: Run Console (web)
+        if: ${{ hashFiles('index.html') != '' }}
+        run: |
+          zip -r web-console.zip . -x ".git/*" ".github/*"
+          echo "=== Console: proyek web dipaketkan ==="
+
+      - name: Upload console artifact
+        if: ${{ hashFiles('index.html') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-console
+          path: web-console.zip
+          if-no-files-found: error
